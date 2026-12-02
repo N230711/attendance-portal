@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { getSettings } from "@/lib/settings";
+
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ user: null }, { status: 401 });
+  }
+  const settings = getSettings();
+  return NextResponse.json({
+    user,
+    settings: {
+      attendance_threshold: settings.attendance_threshold,
+      institution_name: settings.institution_name,
+      cr_lock_after_submit: settings.cr_lock_after_submit,
+    },
+  });
+}
