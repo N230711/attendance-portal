@@ -7,28 +7,25 @@ import type { UserRole } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
   try {
-    ensureSeeded();
+    await ensureSeeded();
     const { email, password } = (await req.json()) as { email?: string; password?: string };
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required." }, { status: 400 });
     }
 
-    const db = getDb();
-    const user = db
-      .prepare(
-        "SELECT id, name, email, password_hash, role, assigned_class_id, department FROM users WHERE LOWER(email) = LOWER(?)"
-      )
-      .get(email.trim()) as
-      | {
-          id: number;
-          name: string;
-          email: string;
-          password_hash: string;
-          role: UserRole;
-          assigned_class_id: number | null;
-          department: string | null;
-        }
-      | undefined;
+    const db = await getDb();
+    const user = await db.get<{
+      id: number;
+      name: string;
+      email: string;
+      password_hash: string;
+      role: UserRole;
+      assigned_class_id: number | null;
+      department: string | null;
+    }>(
+      "SELECT id, name, email, password_hash, role, assigned_class_id, department FROM users WHERE LOWER(email) = LOWER(?)",
+      email.trim()
+    );
 
     if (!user || !bcrypt.compareSync(password, user.password_hash)) {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });

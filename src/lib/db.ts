@@ -1,55 +1,50 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
+import { createClient, type Client, type InValue } from "@libsql/client";
 
-const require = createRequire(import.meta.url);
-
-export interface SqliteStatement {
-  run(...params: unknown[]): { lastInsertRowid: number | bigint; changes: number | bigint };
-  get(...params: unknown[]): unknown;
-  all(...params: unknown[]): unknown[];
+export interface DbRunResult {
+  lastInsertRowid: number;
+  rowsAffected: number;
 }
 
-export interface SqliteDatabase {
-  exec(sql: string): void;
-  prepare(sql: string): SqliteStatement;
+export interface DbClient {
+  get<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T | undefined>;
+  all<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T[]>;
+  run(sql: string, ...args: InValue[]): Promise<DbRunResult>;
+  batch(statements: Array<{ sql: string; args?: InValue[] }>): Promise<void>;
 }
 
-// Keep a singleton across Next.js HMR reloads in dev mode
 const globalForDb = globalThis as unknown as {
-  __attendanceDb?: SqliteDatabase;
-  __attendanceDbInitialized?: boolean;
+  __libsqlClient?: Client;
+  __schemaReadyPromise?: Promise<void>;
 };
 
-function getDbPath(): string {
-  const dataDir = path.join(process.cwd(), "data");
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
+function getClient(): Client {
+  if (!globalForDb.__libsqlClient) {
+    const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+    if (tursoUrl) {
+      globalForDb.__libsqlClient = createClient({
+        url: tursoUrl,
+        authToken: process.env.TURSO_AUTH_TOKEN?.trim(),
+      });
+    } else {
+      const dataDir = path.join(process.cwd(), "data");
+      if (!fs.existsSync(dataDir)) {
+        fs.mkdirSync(dataDir, { recursive: true });
+      }
+      const dbFile = path.join(dataDir, "attendance.db").replace(/\\/g, "/");
+      globalForDb.__libsqlClient = createClient({
+        url: `file:${dbFile}`,
+      });
+    }
   }
-  return path.join(dataDir, "attendance.db");
+  return globalForDb.__libsqlClient;
 }
 
-export function getDb(): SqliteDatabase {
-  if (!globalForDb.__attendanceDb) {
-    const { DatabaseSync } = require("node:sqlite") as {
-      DatabaseSync: new (path: string) => SqliteDatabase;
-    };
-    const db = new DatabaseSync(getDbPath());
-    db.exec("PRAGMA journal_mode = WAL;");
-    db.exec("PRAGMA foreign_keys = ON;");
-    globalForDb.__attendanceDb = db;
-  }
+async function initSchema(client: Client) {
+  await client.executeMultiple(`
+    PRAGMA foreign_keys = ON;
 
-  if (!globalForDb.__attendanceDbInitialized) {
-    initSchema(globalForDb.__attendanceDb);
-    globalForDb.__attendanceDbInitialized = true;
-  }
-
-  return globalForDb.__attendanceDb;
-}
-
-function initSchema(db: SqliteDatabase) {
-  db.exec(`
     CREATE TABLE IF NOT EXISTS classes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -177,15 +172,50 @@ function initSchema(db: SqliteDatabase) {
     );
   `);
 
-  // Safe migrations for existing databases
   try {
-    db.exec("ALTER TABLE subjects ADD COLUMN faculty_name TEXT;");
+    await client.execute("ALTER TABLE subjects ADD COLUMN faculty_name TEXT;");
   } catch {
-    // already exists
+    // column already exists
   }
   try {
-    db.exec("ALTER TABLE timetable_slots ADD COLUMN end_period INTEGER;");
+    await client.execute("ALTER TABLE timetable_slots ADD COLUMN end_period INTEGER;");
   } catch {
-    // already exists
+    // column already exists
   }
+}
+
+export async function getDb(): Promise<DbClient> {
+  const client = getClient();
+  if (!globalForDb.__schemaReadyPromise) {
+    globalForDb.__schemaReadyPromise = initSchema(client).catch((err) => {
+      globalForDb.__schemaReadyPromise = undefined;
+      throw err;
+    });
+  }
+  await globalForDb.__schemaReadyPromise;
+
+  return {
+    async get<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T | undefined> {
+      const res = await client.execute({ sql, args });
+      if (res.rows.length === 0) return undefined;
+      return { ...res.rows[0] } as unknown as T;
+    },
+    async all<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T[]> {
+      const res = await client.execute({ sql, args });
+      return res.rows.map((r) => ({ ...r })) as unknown as T[];
+    },
+    async run(sql: string, ...args: InValue[]): Promise<DbRunResult> {
+      const res = await client.execute({ sql, args });
+      return {
+        lastInsertRowid: Number(res.lastInsertRowid ?? 0),
+        rowsAffected: res.rowsAffected ?? 0,
+      };
+    },
+    async batch(statements: Array<{ sql: string; args?: InValue[] }>): Promise<void> {
+      await client.batch(
+        statements.map((s) => ({ sql: s.sql, args: s.args ?? [] })),
+        "write"
+      );
+    },
+  };
 }

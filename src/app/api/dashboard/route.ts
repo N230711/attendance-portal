@@ -15,13 +15,13 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const db = getDb();
-  const settings = getSettings();
+  const db = await getDb();
+  const settings = await getSettings();
   const classScope = user.role === "cr" && user.assigned_class_id ? user.assigned_class_id : undefined;
   const teacherScope = user.role === "teacher" ? user.id : undefined;
 
-  const studentSummaries = getStudentSummaries({ classId: classScope, teacherId: teacherScope });
-  const subjectBreakdown = getSubjectBreakdown({ classId: classScope, teacherId: teacherScope });
+  const studentSummaries = await getStudentSummaries({ classId: classScope, teacherId: teacherScope });
+  const subjectBreakdown = await getSubjectBreakdown({ classId: classScope, teacherId: teacherScope });
 
   const totalStudents = studentSummaries.length;
   const defaulters = studentSummaries.filter((s) => s.below_threshold);
@@ -30,11 +30,10 @@ export async function GET() {
   const totalPresent = studentSummaries.reduce((acc, s) => acc + s.present_count, 0);
   const overallPercentage = totalRecords > 0 ? Math.round((totalPresent / totalRecords) * 1000) / 10 : 0;
 
-  // Today's timetable
   const today = new Date();
   const todayStr = formatDate(today);
-  const jsDay = today.getDay(); // 0=Sun..6=Sat
-  const dayOfWeek = jsDay === 0 ? 1 : jsDay; // If Sunday, show Monday's preview
+  const jsDay = today.getDay();
+  const dayOfWeek = jsDay === 0 ? 1 : jsDay;
 
   let todaySlotsQuery = `
     SELECT
@@ -72,9 +71,8 @@ export async function GET() {
   }
   todaySlotsQuery += " ORDER BY ts.start_time ASC, c.name ASC";
 
-  const todayTimetable = db.prepare(todaySlotsQuery).all(...slotParams);
+  const todayTimetable = await db.all(todaySlotsQuery, ...slotParams);
 
-  // Recent 10 days daily attendance trend
   const trendConds: string[] = [];
   const trendParams: number[] = [];
   if (classScope) {
@@ -86,31 +84,33 @@ export async function GET() {
     trendParams.push(teacherScope);
   }
   const trendWhere = trendConds.length > 0 ? `WHERE ${trendConds.join(" AND ")}` : "";
-  const trendRows = db
-    .prepare(
-      `SELECT
-        s.date,
-        COUNT(ar.id) as total,
-        COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present
-      FROM attendance_sessions s
-      JOIN attendance_records ar ON ar.session_id = s.id
-      ${trendWhere}
-      GROUP BY s.date
-      ORDER BY s.date DESC
-      LIMIT 10`
-    )
-    .all(...trendParams) as Array<{ date: string; total: number; present: number }>;
+  const trendRows = await db.all<{ date: string; total: number; present: number }>(
+    `SELECT
+      s.date,
+      COUNT(ar.id) as total,
+      COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present
+    FROM attendance_sessions s
+    JOIN attendance_records ar ON ar.session_id = s.id
+    ${trendWhere}
+    GROUP BY s.date
+    ORDER BY s.date DESC
+    LIMIT 10`,
+    ...trendParams
+  );
 
   const trend = trendRows
     .reverse()
-    .map((r) => ({
-      date: r.date,
-      percentage: r.total > 0 ? Math.round((r.present / r.total) * 1000) / 10 : 0,
-      present: r.present,
-      total: r.total,
-    }));
+    .map((r) => {
+      const total = Number(r.total);
+      const present = Number(r.present);
+      return {
+        date: r.date,
+        percentage: total > 0 ? Math.round((present / total) * 1000) / 10 : 0,
+        present,
+        total,
+      };
+    });
 
-  // Pending CR submissions count
   const pendingConds = ["status = 'submitted'"];
   const pendingParams: number[] = [];
   if (classScope) {
@@ -121,9 +121,10 @@ export async function GET() {
     pendingConds.push("subject_id IN (SELECT id FROM subjects WHERE teacher_id = ?)");
     pendingParams.push(teacherScope);
   }
-  const pendingCountRow = db
-    .prepare(`SELECT COUNT(*) as cnt FROM attendance_sessions WHERE ${pendingConds.join(" AND ")}`)
-    .get(...pendingParams) as { cnt: number };
+  const pendingCountRow = await db.get<{ cnt: number }>(
+    `SELECT COUNT(*) as cnt FROM attendance_sessions WHERE ${pendingConds.join(" AND ")}`,
+    ...pendingParams
+  );
 
   return NextResponse.json({
     todayDate: todayStr,
@@ -134,7 +135,7 @@ export async function GET() {
       totalStudents,
       overallPercentage,
       defaultersCount: defaulters.length,
-      pendingReviewsCount: pendingCountRow.cnt,
+      pendingReviewsCount: Number(pendingCountRow?.cnt ?? 0),
       totalSubjects: subjectBreakdown.length,
     },
     todayTimetable,

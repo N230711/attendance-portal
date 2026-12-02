@@ -7,7 +7,7 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ user: null }, { status: 401 });
   }
-  const settings = getSettings();
+  const settings = await getSettings();
   return NextResponse.json({
     user,
     settings: {

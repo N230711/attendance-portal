@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const classIdParam = new URL(req.url).searchParams.get("classId");
-  const db = getDb();
+  const db = await getDb();
 
   const conditions: string[] = [];
   const params: number[] = [];
@@ -21,25 +21,24 @@ export async function GET(req: NextRequest) {
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const slots = db
-    .prepare(
-      `SELECT
-        ts.*,
-        c.name as class_name,
-        sub.code as subject_code,
-        sub.name as subject_name,
-        sub.faculty_name as faculty_name,
-        sub.teacher_id as subject_teacher_id,
-        COALESCE(ts.teacher_id, sub.teacher_id) as effective_teacher_id,
-        COALESCE(u.name, sub.faculty_name) as teacher_name
-      FROM timetable_slots ts
-      JOIN classes c ON c.id = ts.class_id
-      JOIN subjects sub ON sub.id = ts.subject_id
-      LEFT JOIN users u ON u.id = COALESCE(ts.teacher_id, sub.teacher_id)
-      ${where}
-      ORDER BY ts.day_of_week ASC, ts.period_number ASC`
-    )
-    .all(...params);
+  const slots = await db.all(
+    `SELECT
+      ts.*,
+      c.name as class_name,
+      sub.code as subject_code,
+      sub.name as subject_name,
+      sub.faculty_name as faculty_name,
+      sub.teacher_id as subject_teacher_id,
+      COALESCE(ts.teacher_id, sub.teacher_id) as effective_teacher_id,
+      COALESCE(u.name, sub.faculty_name) as teacher_name
+    FROM timetable_slots ts
+    JOIN classes c ON c.id = ts.class_id
+    JOIN subjects sub ON sub.id = ts.subject_id
+    LEFT JOIN users u ON u.id = COALESCE(ts.teacher_id, sub.teacher_id)
+    ${where}
+    ORDER BY ts.day_of_week ASC, ts.period_number ASC`,
+    ...params
+  );
 
   return NextResponse.json({ slots });
 }
@@ -67,13 +66,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "All timetable slot fields are required." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
 
-  // If Faculty: ensure they only schedule their own assigned subject and don't overwrite another teacher's slot
   if (user.role === "teacher") {
-    const ownsSubject = db
-      .prepare("SELECT 1 FROM subjects WHERE id = ? AND teacher_id = ?")
-      .get(Number(subject_id), user.id);
+    const ownsSubject = await db.get(
+      "SELECT 1 FROM subjects WHERE id = ? AND teacher_id = ?",
+      Number(subject_id),
+      user.id
+    );
     if (!ownsSubject) {
       return NextResponse.json(
         { error: "Faculty can only schedule or edit slots for their own assigned subjects." },
@@ -81,16 +81,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const existingSlot = db
-      .prepare(
-        `SELECT ts.id, sub.teacher_id as sub_teacher_id, ts.teacher_id as slot_teacher_id
-         FROM timetable_slots ts
-         JOIN subjects sub ON sub.id = ts.subject_id
-         WHERE ts.class_id = ? AND ts.day_of_week = ? AND ts.period_number = ?`
-      )
-      .get(Number(class_id), Number(day_of_week), Number(period_number)) as
-      | { id: number; sub_teacher_id: number | null; slot_teacher_id: number | null }
-      | undefined;
+    const existingSlot = await db.get<{
+      id: number;
+      sub_teacher_id: number | null;
+      slot_teacher_id: number | null;
+    }>(
+      `SELECT ts.id, sub.teacher_id as sub_teacher_id, ts.teacher_id as slot_teacher_id
+       FROM timetable_slots ts
+       JOIN subjects sub ON sub.id = ts.subject_id
+       WHERE ts.class_id = ? AND ts.day_of_week = ? AND ts.period_number = ?`,
+      Number(class_id),
+      Number(day_of_week),
+      Number(period_number)
+    );
 
     if (
       existingSlot &&
@@ -106,29 +109,26 @@ export async function POST(req: NextRequest) {
 
   const effectiveTeacherId = user.role === "teacher" ? user.id : teacher_id ? Number(teacher_id) : null;
 
-  const res = db
-    .prepare(
-      `INSERT INTO timetable_slots (class_id, subject_id, teacher_id, day_of_week, period_number, end_period, start_time, end_time, room)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(class_id, day_of_week, period_number) DO UPDATE SET
-         subject_id = excluded.subject_id,
-         teacher_id = excluded.teacher_id,
-         end_period = excluded.end_period,
-         start_time = excluded.start_time,
-         end_time = excluded.end_time,
-         room = excluded.room`
-    )
-    .run(
-      Number(class_id),
-      Number(subject_id),
-      effectiveTeacherId,
-      Number(day_of_week),
-      Number(period_number),
-      end_period ? Number(end_period) : Number(period_number),
-      start_time,
-      end_time,
-      room?.trim() || null
-    );
+  const res = await db.run(
+    `INSERT INTO timetable_slots (class_id, subject_id, teacher_id, day_of_week, period_number, end_period, start_time, end_time, room)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(class_id, day_of_week, period_number) DO UPDATE SET
+       subject_id = excluded.subject_id,
+       teacher_id = excluded.teacher_id,
+       end_period = excluded.end_period,
+       start_time = excluded.start_time,
+       end_time = excluded.end_time,
+       room = excluded.room`,
+    Number(class_id),
+    Number(subject_id),
+    effectiveTeacherId,
+    Number(day_of_week),
+    Number(period_number),
+    end_period ? Number(end_period) : Number(period_number),
+    start_time,
+    end_time,
+    room?.trim() || null
+  );
 
   return NextResponse.json({ id: res.lastInsertRowid }, { status: 201 });
 }
@@ -141,16 +141,15 @@ export async function DELETE(req: NextRequest) {
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
 
-  const db = getDb();
+  const db = await getDb();
   if (user.role === "teacher") {
-    const slot = db
-      .prepare(
-        `SELECT ts.teacher_id as slot_teacher_id, sub.teacher_id as sub_teacher_id
-         FROM timetable_slots ts
-         JOIN subjects sub ON sub.id = ts.subject_id
-         WHERE ts.id = ?`
-      )
-      .get(id) as { slot_teacher_id: number | null; sub_teacher_id: number | null } | undefined;
+    const slot = await db.get<{ slot_teacher_id: number | null; sub_teacher_id: number | null }>(
+      `SELECT ts.teacher_id as slot_teacher_id, sub.teacher_id as sub_teacher_id
+       FROM timetable_slots ts
+       JOIN subjects sub ON sub.id = ts.subject_id
+       WHERE ts.id = ?`,
+      id
+    );
     if (!slot || (slot.slot_teacher_id !== user.id && slot.sub_teacher_id !== user.id)) {
       return NextResponse.json(
         { error: "Faculty can only remove slots belonging to their own subjects." },
@@ -159,6 +158,6 @@ export async function DELETE(req: NextRequest) {
     }
   }
 
-  db.prepare("DELETE FROM timetable_slots WHERE id = ?").run(id);
+  await db.run("DELETE FROM timetable_slots WHERE id = ?", id);
   return NextResponse.json({ ok: true });
 }

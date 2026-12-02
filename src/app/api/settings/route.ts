@@ -6,7 +6,7 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const settings = getSettings();
+  const settings = await getSettings();
   if (user.role !== "admin") {
     return NextResponse.json({
       settings: {
@@ -57,6 +57,6 @@ export async function PUT(req: NextRequest) {
   if (typeof body.smtp_from === "string") updates.smtp_from = body.smtp_from.trim();
   if (body.smtp_secure !== undefined) updates.smtp_secure = Boolean(body.smtp_secure);
 
-  updateSettings(updates);
+  await updateSettings(updates);
   return NextResponse.json({ ok: true });
 }

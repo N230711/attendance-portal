@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const classIdParam = new URL(req.url).searchParams.get("classId");
-  const db = getDb();
+  const db = await getDb();
 
   const conditions: string[] = [];
   const params: number[] = [];
@@ -21,15 +21,14 @@ export async function GET(req: NextRequest) {
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const students = db
-    .prepare(
-      `SELECT st.id, st.roll_number, st.name, st.email, st.class_id, c.name as class_name
-       FROM students st
-       JOIN classes c ON c.id = st.class_id
-       ${where}
-       ORDER BY c.name ASC, st.roll_number ASC`
-    )
-    .all(...params);
+  const students = await db.all(
+    `SELECT st.id, st.roll_number, st.name, st.email, st.class_id, c.name as class_name
+     FROM students st
+     JOIN classes c ON c.id = st.class_id
+     ${where}
+     ORDER BY c.name ASC, st.roll_number ASC`,
+    ...params
+  );
 
   return NextResponse.json({ students });
 }
@@ -52,10 +51,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const db = getDb();
-    const res = db
-      .prepare("INSERT INTO students (roll_number, name, email, class_id) VALUES (?, ?, ?, ?)")
-      .run(roll_number.trim().toUpperCase(), name.trim(), email?.trim() || null, Number(class_id));
+    const db = await getDb();
+    const res = await db.run(
+      "INSERT INTO students (roll_number, name, email, class_id) VALUES (?, ?, ?, ?)",
+      roll_number.trim().toUpperCase(),
+      name.trim(),
+      email?.trim() || null,
+      Number(class_id)
+    );
     return NextResponse.json({ id: res.lastInsertRowid }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Roll number already exists in this class." }, { status: 409 });
@@ -69,7 +72,7 @@ export async function DELETE(req: NextRequest) {
   }
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
-  const db = getDb();
-  db.prepare("DELETE FROM students WHERE id = ?").run(id);
+  const db = await getDb();
+  await db.run("DELETE FROM students WHERE id = ?", id);
   return NextResponse.json({ ok: true });
 }

@@ -23,36 +23,32 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Class ID and at least one student row are required." }, { status: 400 });
   }
 
-  const db = getDb();
-  const stmt = db.prepare(
-    `INSERT INTO students (roll_number, name, email, class_id)
+  const db = await getDb();
+  const sql = `INSERT INTO students (roll_number, name, email, class_id)
      VALUES (?, ?, ?, ?)
      ON CONFLICT(roll_number, class_id) DO UPDATE SET
        name = excluded.name,
-       email = COALESCE(excluded.email, students.email)`
-  );
+       email = COALESCE(excluded.email, students.email)`;
 
-  let imported = 0;
-  const skipped: string[] = [];
+  const statements: Array<{ sql: string; args: Array<string | number | null> }> = [];
+  let skipped = 0;
 
-  db.exec("BEGIN TRANSACTION;");
-  try {
-    for (const row of rows) {
-      const roll = row.roll_number?.trim().toUpperCase();
-      const name = row.name?.trim();
-      if (!roll || !name) {
-        skipped.push(JSON.stringify(row));
-        continue;
-      }
-      stmt.run(roll, name, row.email?.trim() || null, Number(class_id));
-      imported++;
+  for (const row of rows) {
+    const roll = row.roll_number?.trim().toUpperCase();
+    const name = row.name?.trim();
+    if (!roll || !name) {
+      skipped++;
+      continue;
     }
-    db.exec("COMMIT;");
-  } catch (err) {
-    db.exec("ROLLBACK;");
-    console.error("CSV import error:", err);
-    return NextResponse.json({ error: "Failed to import students." }, { status: 500 });
+    statements.push({
+      sql,
+      args: [roll, name, row.email?.trim() || null, Number(class_id)],
+    });
   }
 
-  return NextResponse.json({ imported, skipped: skipped.length });
+  if (statements.length > 0) {
+    await db.batch(statements);
+  }
+
+  return NextResponse.json({ imported: statements.length, skipped });
 }

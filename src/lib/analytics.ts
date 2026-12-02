@@ -28,15 +28,15 @@ export interface SubjectAttendanceBreakdown {
   percentage: number;
 }
 
-export function getStudentSummaries(options?: {
+export async function getStudentSummaries(options?: {
   classId?: number;
   subjectId?: number;
   teacherId?: number;
   fromDate?: string;
   toDate?: string;
-}): StudentAttendanceSummary[] {
-  const db = getDb();
-  const { attendance_threshold } = getSettings();
+}): Promise<StudentAttendanceSummary[]> {
+  const db = await getDb();
+  const { attendance_threshold } = await getSettings();
 
   const conditions: string[] = [];
   const joinFilters: string[] = [];
@@ -67,27 +67,7 @@ export function getStudentSummaries(options?: {
   const joinClause = joinFilters.length > 0 ? `AND ${joinFilters.join(" AND ")}` : "";
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-  const rows = db
-    .prepare(
-      `SELECT
-        st.id as student_id,
-        st.roll_number,
-        st.name as student_name,
-        st.email,
-        st.class_id,
-        c.name as class_name,
-        COUNT(s.id) as total_sessions,
-        COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count,
-        COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'absent' THEN 1 ELSE 0 END), 0) as absent_count
-      FROM students st
-      JOIN classes c ON c.id = st.class_id
-      LEFT JOIN attendance_records ar ON ar.student_id = st.id
-      LEFT JOIN attendance_sessions s ON s.id = ar.session_id ${joinClause}
-      ${whereClause}
-      GROUP BY st.id
-      ORDER BY c.name ASC, st.roll_number ASC`
-    )
-    .all(...orderedParams) as Array<{
+  const rows = await db.all<{
     student_id: number;
     roll_number: string;
     student_name: string;
@@ -97,25 +77,50 @@ export function getStudentSummaries(options?: {
     total_sessions: number;
     present_count: number;
     absent_count: number;
-  }>;
+  }>(
+    `SELECT
+      st.id as student_id,
+      st.roll_number,
+      st.name as student_name,
+      st.email,
+      st.class_id,
+      c.name as class_name,
+      COUNT(s.id) as total_sessions,
+      COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count,
+      COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'absent' THEN 1 ELSE 0 END), 0) as absent_count
+    FROM students st
+    JOIN classes c ON c.id = st.class_id
+    LEFT JOIN attendance_records ar ON ar.student_id = st.id
+    LEFT JOIN attendance_sessions s ON s.id = ar.session_id ${joinClause}
+    ${whereClause}
+    GROUP BY st.id
+    ORDER BY c.name ASC, st.roll_number ASC`,
+    ...orderedParams
+  );
 
   return rows.map((r) => {
-    const pct = r.total_sessions > 0 ? Math.round((r.present_count / r.total_sessions) * 1000) / 10 : 100;
+    const total = Number(r.total_sessions);
+    const present = Number(r.present_count);
+    const absent = Number(r.absent_count);
+    const pct = total > 0 ? Math.round((present / total) * 1000) / 10 : 100;
     return {
       ...r,
+      total_sessions: total,
+      present_count: present,
+      absent_count: absent,
       percentage: pct,
-      below_threshold: r.total_sessions > 0 && pct < attendance_threshold,
+      below_threshold: total > 0 && pct < attendance_threshold,
     };
   });
 }
 
-export function getSubjectBreakdown(options?: {
+export async function getSubjectBreakdown(options?: {
   classId?: number;
   teacherId?: number;
   fromDate?: string;
   toDate?: string;
-}): SubjectAttendanceBreakdown[] {
-  const db = getDb();
+}): Promise<SubjectAttendanceBreakdown[]> {
+  const db = await getDb();
   const whereConds: string[] = [];
   const joinConds: string[] = [];
   const params: Array<string | number> = [];
@@ -140,28 +145,7 @@ export function getSubjectBreakdown(options?: {
   const joinExtra = joinConds.length > 0 ? `AND ${joinConds.join(" AND ")}` : "";
   const whereClause = whereConds.length > 0 ? `WHERE ${whereConds.join(" AND ")}` : "";
 
-  const rows = db
-    .prepare(
-      `SELECT
-        sub.id as subject_id,
-        sub.code as subject_code,
-        sub.name as subject_name,
-        sub.class_id,
-        c.name as class_name,
-        COALESCE(u.name, sub.faculty_name) as teacher_name,
-        COUNT(DISTINCT s.id) as total_sessions,
-        COUNT(ar.id) as total_records,
-        COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count
-      FROM subjects sub
-      JOIN classes c ON c.id = sub.class_id
-      LEFT JOIN users u ON u.id = sub.teacher_id
-      LEFT JOIN attendance_sessions s ON s.subject_id = sub.id ${joinExtra}
-      LEFT JOIN attendance_records ar ON ar.session_id = s.id
-      ${whereClause}
-      GROUP BY sub.id
-      ORDER BY c.name ASC, sub.code ASC`
-    )
-    .all(...params) as Array<{
+  const rows = await db.all<{
     subject_id: number;
     subject_code: string;
     subject_name: string;
@@ -171,10 +155,37 @@ export function getSubjectBreakdown(options?: {
     total_sessions: number;
     total_records: number;
     present_count: number;
-  }>;
+  }>(
+    `SELECT
+      sub.id as subject_id,
+      sub.code as subject_code,
+      sub.name as subject_name,
+      sub.class_id,
+      c.name as class_name,
+      COALESCE(u.name, sub.faculty_name) as teacher_name,
+      COUNT(DISTINCT s.id) as total_sessions,
+      COUNT(ar.id) as total_records,
+      COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count
+    FROM subjects sub
+    JOIN classes c ON c.id = sub.class_id
+    LEFT JOIN users u ON u.id = sub.teacher_id
+    LEFT JOIN attendance_sessions s ON s.subject_id = sub.id ${joinExtra}
+    LEFT JOIN attendance_records ar ON ar.session_id = s.id
+    ${whereClause}
+    GROUP BY sub.id
+    ORDER BY c.name ASC, sub.code ASC`,
+    ...params
+  );
 
-  return rows.map((r) => ({
-    ...r,
-    percentage: r.total_records > 0 ? Math.round((r.present_count / r.total_records) * 1000) / 10 : 0,
-  }));
+  return rows.map((r) => {
+    const totalRecs = Number(r.total_records);
+    const present = Number(r.present_count);
+    return {
+      ...r,
+      total_sessions: Number(r.total_sessions),
+      total_records: totalRecs,
+      present_count: present,
+      percentage: totalRecs > 0 ? Math.round((present / totalRecs) * 1000) / 10 : 0,
+    };
+  });
 }

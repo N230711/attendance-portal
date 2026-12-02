@@ -34,9 +34,9 @@ export interface AppSettings {
   smtp_secure: boolean;
 }
 
-export function getSettings(): AppSettings {
-  const db = getDb();
-  const rows = db.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
+export async function getSettings(): Promise<AppSettings> {
+  const db = await getDb();
+  const rows = await db.all<{ key: string; value: string }>("SELECT key, value FROM settings");
   const map = new Map(rows.map((r) => [r.key, r.value]));
 
   return {
@@ -50,24 +50,23 @@ export function getSettings(): AppSettings {
     smtp_port: Number(map.get("smtp_port") ?? 587),
     smtp_user: map.get("smtp_user") ?? "",
     smtp_pass: map.get("smtp_pass") ?? "",
-    smtp_from: map.get("smtp_from") ?? "attendance@college.edu",
+    smtp_from: map.get("smtp_from") ?? "hemanth230711@gmail.com",
     smtp_secure: (map.get("smtp_secure") ?? "false") === "true",
   };
 }
 
-export function updateSettings(updates: Partial<Record<keyof AppSettings, string | number | boolean>>) {
-  const db = getDb();
-  const stmt = db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)");
-  db.exec("BEGIN TRANSACTION;");
-  try {
-    for (const [k, v] of Object.entries(updates)) {
-      if (v !== undefined) {
-        stmt.run(k, String(v));
-      }
-    }
-    db.exec("COMMIT;");
-  } catch (err) {
-    db.exec("ROLLBACK;");
-    throw err;
+export async function updateSettings(
+  updates: Partial<Record<keyof AppSettings, string | number | boolean>>
+): Promise<void> {
+  const db = await getDb();
+  const statements = Object.entries(updates)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => ({
+      sql: "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+      args: [k, String(v)],
+    }));
+
+  if (statements.length > 0) {
+    await db.batch(statements);
   }
 }

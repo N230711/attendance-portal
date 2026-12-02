@@ -34,9 +34,10 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
       name: String(payload.name),
       email: String(payload.email),
       role: payload.role as UserRole,
-      assigned_class_id: payload.assigned_class_id !== null && payload.assigned_class_id !== undefined
-        ? Number(payload.assigned_class_id)
-        : null,
+      assigned_class_id:
+        payload.assigned_class_id !== null && payload.assigned_class_id !== undefined
+          ? Number(payload.assigned_class_id)
+          : null,
       department: payload.department ? String(payload.department) : null,
     };
   } catch {
@@ -45,18 +46,18 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
-  ensureSeeded();
+  await ensureSeeded();
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) return null;
   const parsed = await verifySessionToken(token);
   if (!parsed) return null;
 
-  // Fetch latest user row from DB in case assigned_class_id or role changed
-  const db = getDb();
-  const row = db
-    .prepare("SELECT id, name, email, role, assigned_class_id, department FROM users WHERE id = ?")
-    .get(parsed.id) as SessionUser | undefined;
+  const db = await getDb();
+  const row = await db.get<SessionUser>(
+    "SELECT id, name, email, role, assigned_class_id, department FROM users WHERE id = ?",
+    parsed.id
+  );
   return row ?? null;
 }
 

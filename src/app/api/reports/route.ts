@@ -25,18 +25,16 @@ export async function GET(req: NextRequest) {
   const teacherId = user.role === "teacher" ? user.id : undefined;
 
   if (user.role === "teacher" && subjectId) {
-    const db = getDb();
-    const owns = db
-      .prepare("SELECT 1 FROM subjects WHERE id = ? AND teacher_id = ?")
-      .get(subjectId, user.id);
+    const db = await getDb();
+    const owns = await db.get("SELECT 1 FROM subjects WHERE id = ? AND teacher_id = ?", subjectId, user.id);
     if (!owns) {
       return NextResponse.json({ error: "Access restricted to your assigned subjects." }, { status: 403 });
     }
   }
 
-  const settings = getSettings();
+  const settings = await getSettings();
 
-  const studentReports = getStudentSummaries({
+  const studentReports = await getStudentSummaries({
     classId: effectiveClassId,
     subjectId,
     teacherId,
@@ -44,7 +42,7 @@ export async function GET(req: NextRequest) {
     toDate,
   });
 
-  const subjectReports = getSubjectBreakdown({
+  const subjectReports = await getSubjectBreakdown({
     classId: effectiveClassId,
     teacherId,
     fromDate,
