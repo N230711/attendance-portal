@@ -92,7 +92,28 @@ export default function AppShell({ children }: AppShellProps) {
 
   useEffect(() => {
     fetchSession();
+
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        fetchSession();
+      }
+    };
+    const handlePopState = () => {
+      fetchSession();
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("popstate", handlePopState);
+    };
   }, []);
+
+  useEffect(() => {
+    if (authChecked && !user && pathname !== "/") {
+      router.replace("/");
+    }
+  }, [authChecked, user, pathname, router]);
 
   useEffect(() => {
     if (user) {
@@ -103,9 +124,7 @@ export default function AppShell({ children }: AppShellProps) {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
-    if (pathname !== "/") {
-      router.replace("/");
-    }
+    window.location.replace("/");
   }
 
   async function markAllRead() {

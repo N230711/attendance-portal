@@ -42,11 +42,11 @@ export async function POST(req: NextRequest) {
 
     const token = await createSessionToken(sessionUser);
     const res = NextResponse.json({ user: sessionUser });
+    // Session-only cookie (no maxAge) so closing the browser logs the user out automatically
     res.cookies.set(getCookieName(), token, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 7,
     });
     return res;
   } catch (err) {
