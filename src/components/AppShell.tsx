@@ -271,6 +271,13 @@ export default function AppShell({ children }: AppShellProps) {
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg overflow-hidden bg-[#eaedf2] border border-slate-200 shrink-0">
+                <img
+                  src="/logo.jpg"
+                  alt="Smart Attendance System"
+                  className="w-full h-full object-cover scale-150"
+                />
+              </div>
               <span className="text-sm font-semibold text-slate-900">{institutionName}</span>
             </div>
           </div>
