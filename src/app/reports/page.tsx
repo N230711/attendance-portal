@@ -12,6 +12,7 @@ import type { ClassRow, SessionUser, SubjectRow } from "@/lib/types";
 interface StudentReportRow {
   student_id: number;
   roll_number: string;
+  class_roll_number: number | null;
   student_name: string;
   email: string | null;
   class_id: number;
@@ -294,6 +295,7 @@ function ReportsContent({ user, institutionName }: { user: SessionUser; institut
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50 text-xs text-slate-500 uppercase border-b border-slate-100">
                 <tr>
+                  <th className="px-4 py-3">Roll No</th>
                   <th className="px-4 py-3">ID Number</th>
                   <th className="px-4 py-3">Student Name</th>
                   <th className="px-4 py-3">Class</th>
@@ -307,19 +309,22 @@ function ReportsContent({ user, institutionName }: { user: SessionUser; institut
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-500">
+                    <td colSpan={9} className="p-8 text-center text-slate-500">
                       Generating report...
                     </td>
                   </tr>
                 ) : visibleRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-500">
+                    <td colSpan={9} className="p-8 text-center text-slate-500">
                       No matching student records found.
                     </td>
                   </tr>
                 ) : (
-                  visibleRows.map((r) => (
+                  visibleRows.map((r, idx) => (
                     <tr key={r.student_id} className={r.below_threshold ? "bg-rose-50/40" : "hover:bg-slate-50/70"}>
+                      <td className="px-4 py-3 font-mono text-xs font-bold text-slate-700">
+                        {r.class_roll_number ?? idx + 1}
+                      </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-700">{r.roll_number}</td>
                       <td className="px-4 py-3 font-semibold text-slate-900">{r.student_name}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">{r.class_name}</td>

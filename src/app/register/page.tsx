@@ -20,6 +20,7 @@ interface RegisterSession {
 interface RegisterStudent {
   id: number;
   roll_number: string;
+  class_roll_number: number | null;
   name: string;
 }
 
@@ -316,8 +317,8 @@ function RegisterContent({ user }: { user: SessionUser }) {
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
                   <tr>
-                    <th className="px-3 py-3 sticky left-0 bg-slate-50 z-10 w-10">#</th>
-                    <th className="px-3 py-3 sticky left-10 bg-slate-50 z-10 min-w-[100px]">ID Number</th>
+                    <th className="px-3 py-3 sticky left-0 bg-slate-50 z-10 w-16">Roll No</th>
+                    <th className="px-3 py-3 sticky left-16 bg-slate-50 z-10 min-w-[100px]">ID Number</th>
                     <th className="px-3 py-3 min-w-[160px] border-r border-slate-200">Student Name</th>
                     {data.sessions.map((s) => (
                       <th key={s.id} className="px-2.5 py-2.5 text-center min-w-[76px] border-r border-slate-100">
@@ -342,10 +343,10 @@ function RegisterContent({ user }: { user: SessionUser }) {
                     const below = totals.conducted > 0 && totals.pct < data.threshold;
                     return (
                       <tr key={st.id} className="hover:bg-slate-50/70">
-                        <td className="px-3 py-2.5 font-mono text-slate-400 sticky left-0 bg-white">
-                          {idx + 1}
+                        <td className="px-3 py-2.5 font-mono font-bold text-slate-700 sticky left-0 bg-white">
+                          {st.class_roll_number ?? idx + 1}
                         </td>
-                        <td className="px-3 py-2.5 font-mono font-semibold text-slate-800 sticky left-10 bg-white">
+                        <td className="px-3 py-2.5 font-mono font-semibold text-slate-800 sticky left-16 bg-white">
                           {st.roll_number}
                         </td>
                         <td className="px-3 py-2.5 font-medium text-slate-900 border-r border-slate-200">

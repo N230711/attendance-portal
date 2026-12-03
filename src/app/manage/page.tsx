@@ -45,6 +45,7 @@ function ManageContent({ user }: { user: SessionUser }) {
   const [feedback, setFeedback] = useState("");
 
   // Student single add
+  const [stClassRoll, setStClassRoll] = useState("");
   const [stRoll, setStRoll] = useState("");
   const [stName, setStName] = useState("");
   const [stEmail, setStEmail] = useState("");
@@ -118,6 +119,7 @@ function ManageContent({ user }: { user: SessionUser }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        class_roll_number: stClassRoll ? Number(stClassRoll) : null,
         roll_number: stRoll,
         name: stName,
         email: stEmail,
@@ -126,6 +128,7 @@ function ManageContent({ user }: { user: SessionUser }) {
     });
     const d = await res.json();
     if (res.ok) {
+      setStClassRoll("");
       setStRoll("");
       setStName("");
       setStEmail("");
@@ -134,6 +137,30 @@ function ManageContent({ user }: { user: SessionUser }) {
     } else {
       setFeedback(d.error || "Failed to add student.");
     }
+  }
+
+  async function autoAssignRollNumbers() {
+    setFeedback("");
+    const res = await fetch("/api/students", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "auto_assign", class_id: filterClassId }),
+    });
+    const d = await res.json();
+    if (res.ok) {
+      setFeedback(`Assigned Roll Numbers 1–${d.count} (ordered by ID Number).`);
+      loadAll();
+    }
+  }
+
+  async function updateStudentRoll(studentId: number, val: string) {
+    const num = val.trim() ? Number(val) : null;
+    await fetch("/api/students", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ studentId, class_roll_number: num }),
+    });
+    loadAll();
   }
 
   function handleCsvFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -384,20 +411,37 @@ function ManageContent({ user }: { user: SessionUser }) {
               <h3 className="font-semibold text-slate-900 text-sm">
                 Class Student Roster ({visibleStudents.length})
               </h3>
-              <select
-                value={filterClassId}
-                onChange={(e) => setFilterClassId(Number(e.target.value))}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 text-sm"
-              >
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={autoAssignRollNumbers}
+                  className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-semibold cursor-pointer"
+                >
+                  Auto-Assign Roll No (1–{visibleStudents.length})
+                </button>
+                <select
+                  value={filterClassId}
+                  onChange={(e) => setFilterClassId(Number(e.target.value))}
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 text-sm"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <form onSubmit={addStudent} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <form onSubmit={addStudent} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <input
+                type="number"
+                min={1}
+                placeholder="Roll No (auto if blank)"
+                value={stClassRoll}
+                onChange={(e) => setStClassRoll(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+              />
               <input
                 required
                 placeholder="ID Number *"
@@ -431,6 +475,7 @@ function ManageContent({ user }: { user: SessionUser }) {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-500 uppercase">
                   <tr>
+                    <th className="px-3 py-2.5 w-24">Roll No</th>
                     <th className="px-3 py-2.5">ID Number</th>
                     <th className="px-3 py-2.5">Name</th>
                     <th className="px-3 py-2.5">Student Email</th>
@@ -440,6 +485,20 @@ function ManageContent({ user }: { user: SessionUser }) {
                 <tbody className="divide-y divide-slate-100">
                   {visibleStudents.map((st) => (
                     <tr key={st.id}>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min={1}
+                          defaultValue={st.class_roll_number ?? ""}
+                          onBlur={(e) => {
+                            const nextVal = e.target.value;
+                            if (String(st.class_roll_number ?? "") !== nextVal) {
+                              updateStudentRoll(st.id, nextVal);
+                            }
+                          }}
+                          className="w-16 px-2 py-1 rounded-lg border border-slate-200 font-mono text-xs text-slate-800 bg-slate-50 focus:bg-white"
+                        />
+                      </td>
                       <td className="px-3 py-2.5 font-mono text-slate-700">{st.roll_number}</td>
                       <td className="px-3 py-2.5 font-semibold text-slate-900">{st.name}</td>
                       <td className="px-3 py-2.5 text-slate-600">{st.email || "—"}</td>

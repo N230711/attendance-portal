@@ -37,6 +37,7 @@ export interface SubjectRow {
 export interface StudentRow {
   id: number;
   roll_number: string;
+  class_roll_number?: number | null;
   name: string;
   email: string | null;
   class_id: number;

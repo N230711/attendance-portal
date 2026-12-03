@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   ClipboardCheck,
@@ -43,6 +43,7 @@ interface AppShellProps {
 
 export default function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [threshold, setThreshold] = useState(75);
   const [institutionName, setInstitutionName] = useState("Academic Attendance Portal");
@@ -103,6 +104,9 @@ export default function AppShell({ children }: AppShellProps) {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
+    if (pathname !== "/") {
+      router.replace("/");
+    }
   }
 
   async function markAllRead() {
@@ -130,6 +134,9 @@ export default function AppShell({ children }: AppShellProps) {
       <LoginView
         onSuccess={() => {
           setAuthChecked(false);
+          if (pathname !== "/") {
+            router.replace("/");
+          }
           fetchSession();
         }}
       />

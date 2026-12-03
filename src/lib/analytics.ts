@@ -4,6 +4,7 @@ import { getSettings } from "./settings";
 export interface StudentAttendanceSummary {
   student_id: number;
   roll_number: string;
+  class_roll_number: number | null;
   student_name: string;
   email: string | null;
   class_id: number;
@@ -70,6 +71,7 @@ export async function getStudentSummaries(options?: {
   const rows = await db.all<{
     student_id: number;
     roll_number: string;
+    class_roll_number: number | null;
     student_name: string;
     email: string | null;
     class_id: number;
@@ -81,6 +83,7 @@ export async function getStudentSummaries(options?: {
     `SELECT
       st.id as student_id,
       st.roll_number,
+      st.class_roll_number,
       st.name as student_name,
       st.email,
       st.class_id,
@@ -94,7 +97,7 @@ export async function getStudentSummaries(options?: {
     LEFT JOIN attendance_sessions s ON s.id = ar.session_id ${joinClause}
     ${whereClause}
     GROUP BY st.id
-    ORDER BY c.name ASC, st.roll_number ASC`,
+    ORDER BY c.name ASC, COALESCE(st.class_roll_number, 999999) ASC, st.roll_number ASC`,
     ...orderedParams
   );
 

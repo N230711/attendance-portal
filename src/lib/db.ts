@@ -82,6 +82,7 @@ const SCHEMA_TABLES = [
   `CREATE TABLE IF NOT EXISTS students (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     roll_number TEXT NOT NULL,
+    class_roll_number INTEGER,
     name TEXT NOT NULL,
     email TEXT,
     parent_email TEXT,
@@ -194,6 +195,34 @@ async function initSchema(client: Client) {
     await client.execute("ALTER TABLE attendance_sessions ADD COLUMN hours_count INTEGER NOT NULL DEFAULT 1;");
   } catch {
     // column already exists
+  }
+  try {
+    await client.execute("ALTER TABLE students ADD COLUMN class_roll_number INTEGER;");
+  } catch {
+    // column already exists
+  }
+
+  // Auto-assign sequential roll numbers (1..N) for any students missing class_roll_number
+  const missing = await client.execute(
+    "SELECT id, class_id FROM students WHERE class_roll_number IS NULL ORDER BY class_id ASC, roll_number ASC"
+  );
+  if (missing.rows.length > 0) {
+    const classIds = Array.from(new Set(missing.rows.map((r) => Number(r.class_id))));
+    for (const cid of classIds) {
+      const clsStudents = await client.execute({
+        sql: "SELECT id FROM students WHERE class_id = ? ORDER BY roll_number ASC",
+        args: [cid],
+      });
+      if (clsStudents.rows.length > 0) {
+        await client.batch(
+          clsStudents.rows.map((row, idx) => ({
+            sql: "UPDATE students SET class_roll_number = ? WHERE id = ?",
+            args: [idx + 1, Number(row.id)],
+          })),
+          "write"
+        );
+      }
+    }
   }
 }
 

@@ -98,9 +98,13 @@ export async function GET(req: NextRequest) {
   const students = await db.all<{
     id: number;
     roll_number: string;
+    class_roll_number: number | null;
     name: string;
     email: string | null;
-  }>("SELECT id, roll_number, name, email FROM students WHERE class_id = ? ORDER BY roll_number ASC", classId);
+  }>(
+    "SELECT id, roll_number, class_roll_number, name, email FROM students WHERE class_id = ? ORDER BY COALESCE(class_roll_number, 999999) ASC, roll_number ASC",
+    classId
+  );
 
   const recordMap = new Map<number, AttendanceStatus>();
   if (session) {
@@ -126,6 +130,7 @@ export async function GET(req: NextRequest) {
     roster: students.map((st) => ({
       student_id: Number(st.id),
       roll_number: st.roll_number,
+      class_roll_number: st.class_roll_number ?? null,
       name: st.name,
       email: st.email,
       status: recordMap.get(Number(st.id)) ?? "present",

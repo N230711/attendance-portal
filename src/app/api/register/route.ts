@@ -78,8 +78,12 @@ export async function GET(req: NextRequest) {
   const students = await db.all<{
     id: number;
     roll_number: string;
+    class_roll_number: number | null;
     name: string;
-  }>("SELECT id, roll_number, name FROM students WHERE class_id = ? ORDER BY roll_number ASC", classIdParam);
+  }>(
+    "SELECT id, roll_number, class_roll_number, name FROM students WHERE class_id = ? ORDER BY COALESCE(class_roll_number, 999999) ASC, roll_number ASC",
+    classIdParam
+  );
 
   let records: Array<{ session_id: number; student_id: number; status: "present" | "absent" }> = [];
   if (sessions.length > 0) {

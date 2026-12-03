@@ -23,6 +23,7 @@ import type { AttendanceStatus, ClassRow, SessionStatus, SessionUser, SubjectRow
 interface RosterItem {
   student_id: number;
   roll_number: string;
+  class_roll_number?: number | null;
   name: string;
   email: string | null;
   status: AttendanceStatus;
@@ -287,7 +288,8 @@ function AttendanceWorkspace({ user, refreshAlerts }: { user: SessionUser; refre
   const filteredRoster = roster.filter(
     (r) =>
       r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.roll_number.toLowerCase().includes(searchQuery.toLowerCase())
+      r.roll_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(r.class_roll_number ?? "").includes(searchQuery.trim())
   );
 
   const presentCount = roster.filter((r) => r.status === "present").length;
@@ -439,7 +441,7 @@ function AttendanceWorkspace({ user, refreshAlerts }: { user: SessionUser; refre
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search ID number or name..."
+                placeholder="Search Roll No, ID, or name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 text-sm bg-white w-56"
@@ -500,7 +502,9 @@ function AttendanceWorkspace({ user, refreshAlerts }: { user: SessionUser; refre
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-xs font-mono text-slate-400 w-6">{idx + 1}.</span>
+                    <span className="inline-flex items-center justify-center min-w-[32px] h-7 px-2 rounded-lg bg-slate-100 text-slate-700 font-mono text-xs font-bold">
+                      {student.class_roll_number ?? idx + 1}
+                    </span>
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-slate-900 truncate">{student.name}</div>
                       <div className="text-xs font-mono text-slate-500">{student.roll_number}</div>
