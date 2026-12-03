@@ -110,6 +110,8 @@ const SCHEMA_TABLES = [
     subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
     timetable_slot_id INTEGER REFERENCES timetable_slots(id) ON DELETE SET NULL,
     period_number INTEGER NOT NULL DEFAULT 1,
+    end_period INTEGER,
+    hours_count INTEGER NOT NULL DEFAULT 1,
     marked_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'submitted', 'approved')),
     notes TEXT,
@@ -180,6 +182,16 @@ async function initSchema(client: Client) {
   }
   try {
     await client.execute("ALTER TABLE timetable_slots ADD COLUMN end_period INTEGER;");
+  } catch {
+    // column already exists
+  }
+  try {
+    await client.execute("ALTER TABLE attendance_sessions ADD COLUMN end_period INTEGER;");
+  } catch {
+    // column already exists
+  }
+  try {
+    await client.execute("ALTER TABLE attendance_sessions ADD COLUMN hours_count INTEGER NOT NULL DEFAULT 1;");
   } catch {
     // column already exists
   }

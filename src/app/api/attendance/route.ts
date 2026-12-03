@@ -35,12 +35,14 @@ export async function GET(req: NextRequest) {
         u.role as marked_by_role,
         COUNT(ar.id) as total_students,
         COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count,
-        COALESCE(SUM(CASE WHEN ar.status = 'absent' THEN 1 ELSE 0 END), 0) as absent_count
+        COALESCE(SUM(CASE WHEN ar.status = 'absent' THEN 1 ELSE 0 END), 0) as absent_count,
+        GROUP_CONCAT(CASE WHEN ar.status = 'absent' THEN st.roll_number END) as absent_roll_numbers
       FROM attendance_sessions s
       JOIN classes c ON c.id = s.class_id
       JOIN subjects sub ON sub.id = s.subject_id
       LEFT JOIN users u ON u.id = s.marked_by_id
       LEFT JOIN attendance_records ar ON ar.session_id = s.id
+      LEFT JOIN students st ON st.id = ar.student_id
       ${where}
       GROUP BY s.id
       ORDER BY s.date DESC, s.period_number ASC
@@ -76,6 +78,8 @@ export async function GET(req: NextRequest) {
   const session = await db.get<{
     id: number;
     status: SessionStatus;
+    hours_count: number;
+    end_period: number | null;
     marked_by_name: string | null;
     marked_by_role: string | null;
     notes: string | null;
@@ -138,13 +142,24 @@ export async function POST(req: NextRequest) {
     subjectId?: number;
     date?: string;
     periodNumber?: number;
+    hoursCount?: number;
     timetableSlotId?: number | null;
     notes?: string;
     submitStatus?: SessionStatus;
     records?: Array<{ student_id: number; status: AttendanceStatus }>;
   };
 
-  const { classId, subjectId, date, periodNumber = 1, timetableSlotId = null, notes = "", submitStatus, records } = body;
+  const {
+    classId,
+    subjectId,
+    date,
+    periodNumber = 1,
+    hoursCount = 1,
+    timetableSlotId = null,
+    notes = "",
+    submitStatus,
+    records,
+  } = body;
 
   if (!classId || !subjectId || !date || !Array.isArray(records)) {
     return NextResponse.json({ error: "Missing required attendance payload." }, { status: 400 });
@@ -159,6 +174,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid attendance status. Only present or absent is allowed." }, { status: 400 });
     }
   }
+
+  const safeHours = Math.max(1, Math.min(6, Number(hoursCount) || 1));
+  const safePeriod = Number(periodNumber) || 1;
+  const endPeriod = safePeriod + safeHours - 1;
 
   const db = await getDb();
   const settings = await getSettings();
@@ -175,7 +194,7 @@ export async function POST(req: NextRequest) {
     date,
     Number(classId),
     Number(subjectId),
-    Number(periodNumber)
+    safePeriod
   );
 
   if (
@@ -202,24 +221,28 @@ export async function POST(req: NextRequest) {
     if (existing) {
       await db.run(
         `UPDATE attendance_sessions
-         SET marked_by_id = ?, status = ?, notes = ?, timetable_slot_id = COALESCE(?, timetable_slot_id), updated_at = CURRENT_TIMESTAMP
+         SET marked_by_id = ?, status = ?, notes = ?, hours_count = ?, end_period = ?, timetable_slot_id = COALESCE(?, timetable_slot_id), updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         user.id,
         nextStatus,
         notes,
+        safeHours,
+        endPeriod,
         timetableSlotId,
         existing.id
       );
       sessionId = existing.id;
     } else {
       const res = await db.run(
-        `INSERT INTO attendance_sessions (date, class_id, subject_id, timetable_slot_id, period_number, marked_by_id, status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO attendance_sessions (date, class_id, subject_id, timetable_slot_id, period_number, end_period, hours_count, marked_by_id, status, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         date,
         Number(classId),
         Number(subjectId),
         timetableSlotId,
-        Number(periodNumber),
+        safePeriod,
+        endPeriod,
+        safeHours,
         user.id,
         nextStatus,
         notes
@@ -240,11 +263,12 @@ export async function POST(req: NextRequest) {
         "SELECT code, name FROM subjects WHERE id = ?",
         Number(subjectId)
       );
+      const periodLabel = safeHours > 1 ? `P${safePeriod}–P${endPeriod} (${safeHours} hrs)` : `P${safePeriod}`;
       statements.push({
         sql: "INSERT INTO notifications (title, message, type, target_role, class_id) VALUES (?, ?, ?, ?, ?)",
         args: [
           "CR Submitted Attendance",
-          `${user.name} submitted ${sub?.code ?? ""} ${sub?.name ?? ""} (${cls?.name ?? ""}) for ${date} Period ${periodNumber}.`,
+          `${user.name} submitted ${sub?.code ?? ""} ${sub?.name ?? ""} (${cls?.name ?? ""}) for ${date} ${periodLabel}.`,
           "info",
           "teacher",
           Number(classId),
@@ -256,7 +280,23 @@ export async function POST(req: NextRequest) {
       await db.batch(statements);
     }
 
-    return NextResponse.json({ ok: true, sessionId, status: nextStatus });
+    const absentees = await db.all<{ student_id: number; roll_number: string; name: string }>(
+      `SELECT st.id as student_id, st.roll_number, st.name
+       FROM attendance_records ar
+       JOIN students st ON st.id = ar.student_id
+       WHERE ar.session_id = ? AND ar.status = 'absent'
+       ORDER BY st.roll_number ASC`,
+      sessionId
+    );
+
+    return NextResponse.json({
+      ok: true,
+      sessionId,
+      status: nextStatus,
+      hoursCount: safeHours,
+      endPeriod,
+      absentees,
+    });
   } catch (err) {
     console.error("Attendance save error:", err);
     return NextResponse.json({ error: "Failed to save attendance." }, { status: 500 });
@@ -292,5 +332,34 @@ export async function PATCH(req: NextRequest) {
     status,
     Number(sessionId)
   );
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user || user.role === "cr") {
+    return NextResponse.json({ error: "Only Admin or Faculty can delete sessions." }, { status: 403 });
+  }
+
+  const sessionId = Number(new URL(req.url).searchParams.get("sessionId"));
+  if (!sessionId) {
+    return NextResponse.json({ error: "Missing sessionId" }, { status: 400 });
+  }
+
+  const db = await getDb();
+  if (user.role === "teacher") {
+    const owns = await db.get(
+      `SELECT 1 FROM attendance_sessions s
+       JOIN subjects sub ON sub.id = s.subject_id
+       WHERE s.id = ? AND sub.teacher_id = ?`,
+      sessionId,
+      user.id
+    );
+    if (!owns) {
+      return NextResponse.json({ error: "Faculty can only delete sessions for their assigned subjects." }, { status: 403 });
+    }
+  }
+
+  await db.run("DELETE FROM attendance_sessions WHERE id = ?", sessionId);
   return NextResponse.json({ ok: true });
 }

@@ -85,9 +85,9 @@ export async function getStudentSummaries(options?: {
       st.email,
       st.class_id,
       c.name as class_name,
-      COUNT(s.id) as total_sessions,
-      COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count,
-      COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'absent' THEN 1 ELSE 0 END), 0) as absent_count
+      COALESCE(SUM(CASE WHEN s.id IS NOT NULL THEN COALESCE(s.hours_count, 1) ELSE 0 END), 0) as total_sessions,
+      COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'present' THEN COALESCE(s.hours_count, 1) ELSE 0 END), 0) as present_count,
+      COALESCE(SUM(CASE WHEN s.id IS NOT NULL AND ar.status = 'absent' THEN COALESCE(s.hours_count, 1) ELSE 0 END), 0) as absent_count
     FROM students st
     JOIN classes c ON c.id = st.class_id
     LEFT JOIN attendance_records ar ON ar.student_id = st.id
@@ -123,24 +123,32 @@ export async function getSubjectBreakdown(options?: {
   const db = await getDb();
   const whereConds: string[] = [];
   const joinConds: string[] = [];
+  const subQueryConds: string[] = ["s2.subject_id = sub.id"];
   const params: Array<string | number> = [];
+  const subQueryParams: Array<string | number> = [];
 
   if (options?.fromDate) {
     joinConds.push("s.date >= ?");
     params.push(options.fromDate);
+    subQueryConds.push("s2.date >= ?");
+    subQueryParams.push(options.fromDate);
   }
   if (options?.toDate) {
     joinConds.push("s.date <= ?");
     params.push(options.toDate);
+    subQueryConds.push("s2.date <= ?");
+    subQueryParams.push(options.toDate);
   }
   if (options?.classId) {
     whereConds.push("sub.class_id = ?");
-    params.push(options.classId);
   }
   if (options?.teacherId) {
     whereConds.push("sub.teacher_id = ?");
-    params.push(options.teacherId);
   }
+
+  const orderedParams: Array<string | number> = [...subQueryParams, ...params];
+  if (options?.classId) orderedParams.push(options.classId);
+  if (options?.teacherId) orderedParams.push(options.teacherId);
 
   const joinExtra = joinConds.length > 0 ? `AND ${joinConds.join(" AND ")}` : "";
   const whereClause = whereConds.length > 0 ? `WHERE ${whereConds.join(" AND ")}` : "";
@@ -163,9 +171,9 @@ export async function getSubjectBreakdown(options?: {
       sub.class_id,
       c.name as class_name,
       COALESCE(u.name, sub.faculty_name) as teacher_name,
-      COUNT(DISTINCT s.id) as total_sessions,
-      COUNT(ar.id) as total_records,
-      COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count
+      (SELECT COALESCE(SUM(COALESCE(s2.hours_count, 1)), 0) FROM attendance_sessions s2 WHERE ${subQueryConds.join(" AND ")}) as total_sessions,
+      COALESCE(SUM(CASE WHEN ar.id IS NOT NULL THEN COALESCE(s.hours_count, 1) ELSE 0 END), 0) as total_records,
+      COALESCE(SUM(CASE WHEN ar.status = 'present' THEN COALESCE(s.hours_count, 1) ELSE 0 END), 0) as present_count
     FROM subjects sub
     JOIN classes c ON c.id = sub.class_id
     LEFT JOIN users u ON u.id = sub.teacher_id
@@ -173,8 +181,8 @@ export async function getSubjectBreakdown(options?: {
     LEFT JOIN attendance_records ar ON ar.session_id = s.id
     ${whereClause}
     GROUP BY sub.id
-    ORDER BY c.name ASC, sub.code ASC`,
-    ...params
+    ORDER BY c.name ASC, sub.id ASC`,
+    ...orderedParams
   );
 
   return rows.map((r) => {

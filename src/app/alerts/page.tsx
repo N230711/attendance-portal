@@ -387,7 +387,7 @@ function AlertsContent({ user, refreshAlerts }: { user: SessionUser; refreshAler
               <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
                 <tr>
                   {user.role !== "cr" && <th className="px-4 py-3 w-10">Sel</th>}
-                  <th className="px-4 py-3">Roll No</th>
+                  <th className="px-4 py-3">ID Number</th>
                   <th className="px-4 py-3">Student</th>
                   <th className="px-4 py-3">Class</th>
                   <th className="px-4 py-3">Student Email</th>

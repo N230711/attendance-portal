@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, FileSpreadsheet, FileText, Filter, AlertTriangle, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { Download, FileSpreadsheet, FileText, Filter, AlertTriangle, CheckCircle2, Table2 } from "lucide-react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -13,7 +14,6 @@ interface StudentReportRow {
   roll_number: string;
   student_name: string;
   email: string | null;
-  parent_email: string | null;
   class_id: number;
   class_name: string;
   total_sessions: number;
@@ -27,6 +27,7 @@ interface SubjectReportRow {
   subject_id: number;
   subject_code: string;
   subject_name: string;
+  class_id: number;
   class_name: string;
   teacher_name: string | null;
   total_sessions: number;
@@ -41,6 +42,7 @@ function ReportsContent({ user, institutionName }: { user: SessionUser; institut
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
   const [defaultersOnly, setDefaultersOnly] = useState(false);
+  const [tab, setTab] = useState<"students" | "subjects">("students");
 
   const [threshold, setThreshold] = useState(75);
   const [studentReports, setStudentReports] = useState<StudentReportRow[]>([]);
@@ -149,13 +151,20 @@ function ReportsContent({ user, institutionName }: { user: SessionUser; institut
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Reports & Analytics</h2>
+          <h2 className="text-2xl font-bold text-slate-900">Reports &amp; Analytics</h2>
           <p className="text-sm text-slate-500">
-            Filter student & subject attendance percentages and export to CSV, Excel, or PDF.
+            Filter student &amp; subject attendance and export to CSV, Excel, or PDF.
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <Link
+            href="/register"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+          >
+            <Table2 className="w-4 h-4 text-blue-600" />
+            Subject Register
+          </Link>
           <button
             onClick={exportCSV}
             disabled={visibleRows.length === 0}
@@ -253,87 +262,146 @@ function ReportsContent({ user, institutionName }: { user: SessionUser; institut
         </label>
       </div>
 
-      {/* Subject Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {subjectReports.map((sub) => (
-          <div key={sub.subject_id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-            <div className="flex items-center justify-between text-xs font-semibold mb-1">
-              <span className="text-blue-600">{sub.subject_code}</span>
-              <span className={sub.percentage < threshold ? "text-rose-600" : "text-emerald-600"}>
-                {sub.percentage}%
-              </span>
-            </div>
-            <div className="text-sm font-semibold text-slate-900 truncate">{sub.subject_name}</div>
-            <div className="text-xs text-slate-500 mt-1">
-              {sub.total_sessions} sessions • {sub.teacher_name || "No Faculty"}
-            </div>
-          </div>
-        ))}
+      {/* View Switch Tabs */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setTab("students")}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${
+            tab === "students"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          Student Report ({visibleRows.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("subjects")}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${
+            tab === "subjects"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          Subject-wise Summary ({subjectReports.length})
+        </button>
       </div>
 
-      {/* Student Report Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-xs text-slate-500 uppercase border-b border-slate-100">
-              <tr>
-                <th className="px-4 py-3">Roll No</th>
-                <th className="px-4 py-3">Student Name</th>
-                <th className="px-4 py-3">Class</th>
-                <th className="px-4 py-3 text-center">Present</th>
-                <th className="px-4 py-3 text-center">Absent</th>
-                <th className="px-4 py-3 text-center">Total</th>
-                <th className="px-4 py-3 text-right">Attendance %</th>
-                <th className="px-4 py-3 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
+      {tab === "students" ? (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-xs text-slate-500 uppercase border-b border-slate-100">
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-500">
-                    Generating report...
-                  </td>
+                  <th className="px-4 py-3">ID Number</th>
+                  <th className="px-4 py-3">Student Name</th>
+                  <th className="px-4 py-3">Class</th>
+                  <th className="px-4 py-3 text-center">Attended (hrs)</th>
+                  <th className="px-4 py-3 text-center">Absent (hrs)</th>
+                  <th className="px-4 py-3 text-center">Conducted (hrs)</th>
+                  <th className="px-4 py-3 text-right">Attendance %</th>
+                  <th className="px-4 py-3 text-right">Status</th>
                 </tr>
-              ) : visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-500">
-                    No matching student records found.
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map((r) => (
-                  <tr key={r.student_id} className={r.below_threshold ? "bg-rose-50/40" : "hover:bg-slate-50/70"}>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700">{r.roll_number}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">{r.student_name}</td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{r.class_name}</td>
-                    <td className="px-4 py-3 text-center font-semibold text-emerald-600">{r.present_count}</td>
-                    <td className="px-4 py-3 text-center font-semibold text-rose-600">{r.absent_count}</td>
-                    <td className="px-4 py-3 text-center text-slate-700">{r.total_sessions}</td>
-                    <td className="px-4 py-3 text-right font-bold">
-                      <span className={r.below_threshold ? "text-rose-600" : "text-slate-900"}>
-                        {r.percentage}%
-                      </span>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-slate-500">
+                      Generating report...
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      {r.below_threshold ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
-                          <AlertTriangle className="w-3 h-3" />
-                          Defaulter
+                  </tr>
+                ) : visibleRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-slate-500">
+                      No matching student records found.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleRows.map((r) => (
+                    <tr key={r.student_id} className={r.below_threshold ? "bg-rose-50/40" : "hover:bg-slate-50/70"}>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-700">{r.roll_number}</td>
+                      <td className="px-4 py-3 font-semibold text-slate-900">{r.student_name}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600">{r.class_name}</td>
+                      <td className="px-4 py-3 text-center font-semibold text-emerald-600 tabular-nums">
+                        {r.present_count}
+                      </td>
+                      <td className="px-4 py-3 text-center font-semibold text-rose-600 tabular-nums">
+                        {r.absent_count}
+                      </td>
+                      <td className="px-4 py-3 text-center text-slate-700 tabular-nums">{r.total_sessions}</td>
+                      <td className="px-4 py-3 text-right font-bold tabular-nums">
+                        <span className={r.below_threshold ? "text-rose-600" : "text-slate-900"}>
+                          {r.percentage}%
                         </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {r.below_threshold ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
+                            <AlertTriangle className="w-3 h-3" />
+                            Defaulter
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Regular
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-xs text-slate-500 uppercase border-b border-slate-100">
+                <tr>
+                  <th className="px-4 py-3">Subject Code</th>
+                  <th className="px-4 py-3">Subject Name</th>
+                  <th className="px-4 py-3">Faculty</th>
+                  <th className="px-4 py-3 text-center">Hours Conducted</th>
+                  <th className="px-4 py-3 text-right">Attendance %</th>
+                  <th className="px-4 py-3 text-right">Register</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {subjectReports.map((sub) => (
+                  <tr key={sub.subject_id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-mono text-xs font-bold text-blue-700">{sub.subject_code}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-900">{sub.subject_name}</td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{sub.teacher_name || "Optional"}</td>
+                    <td className="px-4 py-3 text-center font-mono text-slate-700 tabular-nums">
+                      {sub.total_sessions}
+                    </td>
+                    <td className="px-4 py-3 text-right font-bold tabular-nums">
+                      {sub.total_sessions === 0 ? (
+                        <span className="text-xs font-normal text-slate-400">No classes yet</span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                          <CheckCircle2 className="w-3 h-3" />
-                          Regular
+                        <span className={sub.percentage < threshold ? "text-rose-600" : "text-emerald-600"}>
+                          {sub.percentage}%
                         </span>
                       )}
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <Link
+                        href={`/register?classId=${sub.class_id}&subjectId=${sub.subject_id}`}
+                        className="text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        Open Register →
+                      </Link>
+                    </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

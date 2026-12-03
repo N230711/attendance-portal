@@ -4,13 +4,6 @@ import { DEFAULT_EMAIL_BODY, DEFAULT_EMAIL_SUBJECT } from "./settings";
 
 let seedPromise: Promise<void> | null = null;
 
-function formatDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 export async function ensureSeeded(): Promise<void> {
   if (!seedPromise) {
     seedPromise = runSeed().catch((err) => {
@@ -64,17 +57,15 @@ async function runSeed(): Promise<void> {
   const cr1Hash = bcrypt.hashSync(process.env.SEED_CR1_PASSWORD || "change-me-cr1", 10);
   const cr2Hash = bcrypt.hashSync(process.env.SEED_CR2_PASSWORD || "change-me-cr2", 10);
 
-  const adminId = (
-    await db.run(
-      "INSERT INTO users (name, email, password_hash, role, assigned_class_id, department) VALUES (?, ?, ?, ?, ?, ?)",
-      "HEMANTH KUMAR PARUSU",
-      "hemanth230711@gmail.com",
-      adminHash,
-      "admin",
-      null,
-      "Administration"
-    )
-  ).lastInsertRowid;
+  await db.run(
+    "INSERT INTO users (name, email, password_hash, role, assigned_class_id, department) VALUES (?, ?, ?, ?, ?, ?)",
+    "HEMANTH KUMAR PARUSU",
+    "hemanth230711@gmail.com",
+    adminHash,
+    "admin",
+    null,
+    "Administration"
+  );
 
   await db.run(
     "INSERT INTO users (name, email, password_hash, role, assigned_class_id, department) VALUES (?, ?, ?, ?, ?, ?)",
@@ -118,32 +109,7 @@ async function runSeed(): Promise<void> {
   const wtLab = await insertSubject("WT LAB", "Web Technologies Lab", "Mrs. B. Sita Durga");
   const coaLab = await insertSubject("COA LAB", "Computer Organization & Architecture Lab", "Mrs. M. Jyothi");
 
-  // 5. Starter Students
-  const starterStudents = [
-    ["N230701", "Aarav Patel", "n230701@rguktn.ac.in"],
-    ["N230702", "Diya Verma", "n230702@rguktn.ac.in"],
-    ["N230703", "Rohan Kulkarni", "n230703@rguktn.ac.in"],
-    ["N230704", "Meera Nair", "n230704@rguktn.ac.in"],
-    ["N230705", "Kabir Singh", "n230705@rguktn.ac.in"],
-    ["N230706", "Ishita Gupta", "n230706@rguktn.ac.in"],
-  ];
-
-  const studentIds: number[] = [];
-  for (const s of starterStudents) {
-    const id = (
-      await db.run(
-        "INSERT INTO students (roll_number, name, email, class_id) VALUES (?, ?, ?, ?)",
-        s[0],
-        s[1],
-        s[2],
-        cse04
-      )
-    ).lastInsertRowid;
-    studentIds.push(id);
-  }
-
-  // 6. E2 CSE-04 Timetable Slots
-  const slotMap: Record<number, { slotId: number; subjectId: number; period: number }[]> = {};
+  // 5. E2 CSE-04 Timetable Slots (no fake attendance sessions seeded)
   const weekly: Array<[number, number, number, number, string, string]> = [
     [1, 1, 1, wt, "09:15", "10:15"],
     [1, 3, 3, cd, "11:15", "12:15"],
@@ -164,65 +130,11 @@ async function runSeed(): Promise<void> {
     [5, 5, 7, coaLab, "14:15", "17:15"],
   ];
 
-  for (const [day, pStart, pEnd, subId, st, et] of weekly) {
-    const slotId = (
-      await db.run(
-        `INSERT INTO timetable_slots (class_id, subject_id, teacher_id, day_of_week, period_number, end_period, start_time, end_time, room)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        cse04,
-        subId,
-        null,
-        day,
-        pStart,
-        pEnd,
-        st,
-        et,
-        null
-      )
-    ).lastInsertRowid;
-    if (!slotMap[day]) slotMap[day] = [];
-    slotMap[day].push({ slotId, subjectId: subId, period: pStart });
-  }
-
-  // 7. Sample 5-day attendance history
-  const today = new Date();
-  const lowIndices = new Set([2, 4]);
-
-  for (let offset = 5; offset >= 1; offset--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - offset);
-    const jsDay = d.getDay();
-    if (jsDay === 0 || jsDay === 6) continue;
-    const dateStr = formatDate(d);
-
-    const daySlots = slotMap[jsDay] || [];
-    for (let sIdx = 0; sIdx < daySlots.length; sIdx++) {
-      const slot = daySlots[sIdx];
-      const sessionId = (
-        await db.run(
-          `INSERT INTO attendance_sessions (date, class_id, subject_id, timetable_slot_id, period_number, marked_by_id, status, notes)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          dateStr,
-          cse04,
-          slot.subjectId,
-          slot.slotId,
-          slot.period,
-          adminId,
-          "approved",
-          ""
-        )
-      ).lastInsertRowid;
-
-      await db.batch(
-        studentIds.map((studentId, i) => {
-          const isLow = lowIndices.has(i);
-          const present = isLow ? (offset + i + sIdx) % 2 === 0 : (offset + i) % 7 !== 0;
-          return {
-            sql: "INSERT INTO attendance_records (session_id, student_id, status) VALUES (?, ?, ?)",
-            args: [sessionId, studentId, present ? "present" : "absent"],
-          };
-        })
-      );
-    }
-  }
+  await db.batch(
+    weekly.map(([day, pStart, pEnd, subId, st, et]) => ({
+      sql: `INSERT INTO timetable_slots (class_id, subject_id, teacher_id, day_of_week, period_number, end_period, start_time, end_time, room)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [cse04, subId, null, day, pStart, pEnd, st, et, null],
+    }))
+  );
 }

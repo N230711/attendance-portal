@@ -381,7 +381,7 @@ function TimetableContent({ user }: { user: SessionUser }) {
                         <div className="relative group">
                           {allowed ? (
                             <Link
-                              href={`/attendance?classId=${slot.class_id}&subjectId=${slot.subject_id}&date=${todayStr}&period=${slot.period_number}&slotId=${slot.id}`}
+                              href={`/attendance?classId=${slot.class_id}&subjectId=${slot.subject_id}&date=${todayStr}&period=${slot.period_number}&hours=${span}&slotId=${slot.id}`}
                               title={`${slot.subject_name}${slot.teacher_name ? ` — ${slot.teacher_name}` : ""} (Click to mark attendance)`}
                               className={`flex items-center justify-center h-11 px-3 rounded-xl border text-xs font-bold tracking-wide transition shadow-2xs ${style}`}
                             >

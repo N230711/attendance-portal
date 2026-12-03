@@ -23,7 +23,7 @@ function parseCsvText(raw: string) {
   if (lines.length === 0) return [];
 
   const first = lines[0].toLowerCase();
-  const startIdx = first.includes("roll") || first.includes("name") ? 1 : 0;
+  const startIdx = first.includes("roll") || first.includes("id") || first.includes("name") ? 1 : 0;
 
   return lines.slice(startIdx).map((line) => {
     const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
@@ -320,7 +320,7 @@ function ManageContent({ user }: { user: SessionUser }) {
                   Bulk Import Students via CSV
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Columns: <code>roll_number, name, email</code>
+                  Columns: <code>id_number, name, email</code>
                 </p>
               </div>
               <button
@@ -363,7 +363,7 @@ function ManageContent({ user }: { user: SessionUser }) {
               rows={4}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              placeholder={"roll_number,name,email\nN230711,Hemanth Kumar,n230711@rguktn.ac.in"}
+              placeholder={"id_number,name,email\nN230711,Hemanth Kumar,n230711@rguktn.ac.in"}
               className="w-full p-3 rounded-xl border border-slate-300 text-xs font-mono"
             />
 
@@ -400,7 +400,7 @@ function ManageContent({ user }: { user: SessionUser }) {
             <form onSubmit={addStudent} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <input
                 required
-                placeholder="Roll No *"
+                placeholder="ID Number *"
                 value={stRoll}
                 onChange={(e) => setStRoll(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
@@ -431,7 +431,7 @@ function ManageContent({ user }: { user: SessionUser }) {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-500 uppercase">
                   <tr>
-                    <th className="px-3 py-2.5">Roll No</th>
+                    <th className="px-3 py-2.5">ID Number</th>
                     <th className="px-3 py-2.5">Name</th>
                     <th className="px-3 py-2.5">Student Email</th>
                     {user.role === "admin" && <th className="px-3 py-2.5 text-right">Remove</th>}

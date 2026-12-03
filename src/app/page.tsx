@@ -36,6 +36,7 @@ interface DashboardData {
     subject_name: string;
     teacher_name: string | null;
     period_number: number;
+    end_period?: number | null;
     start_time: string;
     end_time: string;
     room: string | null;
@@ -47,6 +48,7 @@ interface DashboardData {
     subject_id: number;
     subject_code: string;
     subject_name: string;
+    class_id: number;
     class_name: string;
     teacher_name: string | null;
     total_sessions: number;
@@ -91,17 +93,22 @@ function DashboardContent({ userRole }: { userRole: string }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Attendance Overview</h2>
           <p className="text-sm text-slate-500">
             {data.isSundayFallback
               ? `Today is Sunday — showing ${DAY_NAMES[data.dayOfWeek]}'s upcoming timetable preview`
-              : `${DAY_NAMES[data.dayOfWeek]}, ${data.todayDate} • Real-time subject & period tracking`}
+              : `${DAY_NAMES[data.dayOfWeek]}, ${data.todayDate}`}
           </p>
         </div>
         <div className="flex items-center gap-2.5">
+          <Link
+            href="/register"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-xl transition"
+          >
+            Subject Register
+          </Link>
           <Link
             href="/attendance"
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm shadow-blue-600/20 transition"
@@ -122,9 +129,7 @@ function DashboardContent({ userRole }: { userRole: string }) {
             </span>
           </div>
           <div className="text-3xl font-bold text-slate-900 tabular-nums">{data.stats.overallPercentage}%</div>
-          <div className="text-xs text-slate-500 mt-1">
-            {data.stats.totalSubjects} active subjects
-          </div>
+          <div className="text-xs text-slate-500 mt-1">{data.stats.totalSubjects} active subjects</div>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
@@ -134,7 +139,7 @@ function DashboardContent({ userRole }: { userRole: string }) {
               <Users className="w-4 h-4" />
             </span>
           </div>
-          <div className="text-3xl font-bold text-slate-900">{data.stats.totalStudents}</div>
+          <div className="text-3xl font-bold text-slate-900 tabular-nums">{data.stats.totalStudents}</div>
           <div className="text-xs text-slate-500 mt-1">Active in current scope</div>
         </div>
 
@@ -148,8 +153,8 @@ function DashboardContent({ userRole }: { userRole: string }) {
               <AlertTriangle className="w-4 h-4" />
             </span>
           </div>
-          <div className="text-3xl font-bold text-rose-600">{data.stats.defaultersCount}</div>
-          <div className="text-xs text-rose-600/80 mt-1 font-medium">View defaulters & send alerts →</div>
+          <div className="text-3xl font-bold text-rose-600 tabular-nums">{data.stats.defaultersCount}</div>
+          <div className="text-xs text-rose-600/80 mt-1 font-medium">View defaulters &amp; alerts →</div>
         </Link>
 
         <Link
@@ -162,16 +167,15 @@ function DashboardContent({ userRole }: { userRole: string }) {
               <Clock className="w-4 h-4" />
             </span>
           </div>
-          <div className="text-3xl font-bold text-amber-600">{data.stats.pendingReviewsCount}</div>
+          <div className="text-3xl font-bold text-amber-600 tabular-nums">{data.stats.pendingReviewsCount}</div>
           <div className="text-xs text-slate-500 mt-1">
-            {userRole === "cr" ? "Submitted & locked by CR" : "Submitted by CR for verification"}
+            {userRole === "cr" ? "Submitted & locked by CR" : "Awaiting verification"}
           </div>
         </Link>
       </div>
 
       {/* Today's Timetable & Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Today's Classes */}
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -192,6 +196,13 @@ function DashboardContent({ userRole }: { userRole: string }) {
           ) : (
             <div className="divide-y divide-slate-100">
               {data.todayTimetable.map((slot) => {
+                const span =
+                  slot.end_period && slot.end_period > slot.period_number
+                    ? slot.end_period - slot.period_number + 1
+                    : 1;
+                const periodBadge =
+                  span > 1 ? `P${slot.period_number}–P${slot.end_period}` : `P${slot.period_number}`;
+
                 const statusBadge =
                   slot.session_status === "approved" ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -217,30 +228,22 @@ function DashboardContent({ userRole }: { userRole: string }) {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700">
-                          P{slot.period_number} • {slot.start_time}–{slot.end_time}
+                          {periodBadge} • {slot.start_time}–{slot.end_time}
                         </span>
                         <span className="text-xs font-semibold text-slate-500">{slot.class_name}</span>
-                        {slot.room && (
-                          <span className="text-xs text-slate-400">• {slot.room}</span>
-                        )}
                       </div>
                       <div className="font-semibold text-slate-900 text-sm">
                         {slot.subject_code} — {slot.subject_name}
                       </div>
-                      <div className="text-xs text-slate-500">
-                        Faculty:{" "}
-                        {slot.teacher_name ? (
-                          <span className="text-slate-700 font-medium">{slot.teacher_name}</span>
-                        ) : (
-                          <span className="italic text-slate-400">Optional / Unassigned</span>
-                        )}
-                      </div>
+                      {slot.teacher_name && (
+                        <div className="text-xs text-slate-500">Faculty: {slot.teacher_name}</div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3 self-start sm:self-center">
                       {statusBadge}
                       <Link
-                        href={`/attendance?classId=${slot.class_id}&subjectId=${slot.subject_id}&date=${data.todayDate}&period=${slot.period_number}&slotId=${slot.id}`}
+                        href={`/attendance?classId=${slot.class_id}&subjectId=${slot.subject_id}&date=${data.todayDate}&period=${slot.period_number}&hours=${span}&slotId=${slot.id}`}
                         className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition"
                       >
                         {slot.session_id ? "Open" : "Mark"}
@@ -253,7 +256,7 @@ function DashboardContent({ userRole }: { userRole: string }) {
           )}
         </div>
 
-        {/* 10-Day Attendance Trend */}
+        {/* Recent Daily Trend */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col">
           <h3 className="font-semibold text-slate-900 mb-1">Recent Daily Trend</h3>
           <p className="text-xs text-slate-500 mb-5">Attendance % over recent class days</p>
@@ -280,9 +283,7 @@ function DashboardContent({ userRole }: { userRole: string }) {
                         title={`${day.date}: ${day.present}/${day.total} (${day.percentage}%)`}
                       />
                     </div>
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      {day.date.slice(5)}
-                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">{day.date.slice(5)}</span>
                   </div>
                 );
               })}
@@ -291,47 +292,67 @@ function DashboardContent({ userRole }: { userRole: string }) {
         </div>
       </div>
 
-      {/* Subject Breakdown + Top Defaulters */}
+      {/* Clean Subject-wise Attendance Table + Top Defaulters */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Subject-wise Attendance */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+        {/* Clean Subject-wise Attendance */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-blue-600" />
               <h3 className="font-semibold text-slate-900">Subject-wise Attendance</h3>
             </div>
-            <Link href="/reports" className="text-xs font-semibold text-blue-600 hover:underline">
-              Full Report →
+            <Link href="/register" className="text-xs font-semibold text-blue-600 hover:underline">
+              Open Register →
             </Link>
           </div>
 
-          <div className="space-y-3.5">
-            {data.subjectBreakdown.map((sub) => (
-              <div key={sub.subject_id}>
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <div className="truncate pr-2">
-                    <span className="font-semibold text-slate-800">{sub.subject_code}</span>{" "}
-                    <span className="text-slate-600">{sub.subject_name}</span>
-                    <span className="text-slate-400 ml-1">({sub.class_name})</span>
-                  </div>
-                  <span
-                    className={`font-semibold shrink-0 ${
-                      sub.percentage < data.threshold ? "text-rose-600" : "text-emerald-600"
-                    }`}
-                  >
-                    {sub.percentage}%
-                  </span>
-                </div>
-                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      sub.percentage < data.threshold ? "bg-rose-500" : "bg-emerald-500"
-                    }`}
-                    style={{ width: `${sub.percentage}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-500 uppercase">
+                <tr>
+                  <th className="px-4 py-2.5">Subject</th>
+                  <th className="px-4 py-2.5 text-center">Hours</th>
+                  <th className="px-4 py-2.5 text-right">Attendance</th>
+                  <th className="px-4 py-2.5 text-right">Register</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data.subjectBreakdown.map((sub) => (
+                  <tr key={sub.subject_id} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-2.5">
+                      <span className="font-mono font-bold text-slate-900">{sub.subject_code}</span>
+                      <div className="text-slate-500 truncate max-w-[200px]">{sub.subject_name}</div>
+                    </td>
+                    <td className="px-4 py-2.5 text-center font-mono text-slate-700 tabular-nums">
+                      {sub.total_sessions}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      {sub.total_sessions === 0 ? (
+                        <span className="text-slate-400">No classes yet</span>
+                      ) : (
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-semibold tabular-nums ${
+                            sub.percentage < data.threshold
+                              ? "bg-rose-50 text-rose-700"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          {sub.percentage}%
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <Link
+                        href={`/register?classId=${sub.class_id}&subjectId=${sub.subject_id}`}
+                        className="font-semibold text-blue-600 hover:underline"
+                      >
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -351,7 +372,7 @@ function DashboardContent({ userRole }: { userRole: string }) {
 
           {data.topDefaulters.length === 0 ? (
             <div className="p-6 text-center text-sm text-emerald-700 bg-emerald-50 rounded-xl">
-              All students are currently above the {data.threshold}% minimum requirement!
+              No students below {data.threshold}% right now.
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -365,9 +386,9 @@ function DashboardContent({ userRole }: { userRole: string }) {
                     <div className="text-xs text-slate-500 truncate">{st.class_name}</div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-sm font-bold text-rose-600">{st.percentage}%</div>
-                    <div className="text-[11px] text-slate-500">
-                      {st.present_count}/{st.total_sessions} classes
+                    <div className="text-sm font-bold text-rose-600 tabular-nums">{st.percentage}%</div>
+                    <div className="text-[11px] text-slate-500 tabular-nums">
+                      {st.present_count}/{st.total_sessions} hrs
                     </div>
                   </div>
                 </div>

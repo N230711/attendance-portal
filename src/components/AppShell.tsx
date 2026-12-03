@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   CalendarDays,
   FileBarChart2,
+  Table2,
   MailCheck,
   Bell,
   Users,
@@ -142,6 +143,7 @@ export default function AppShell({ children }: AppShellProps) {
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "teacher", "cr"] },
     { href: "/attendance", label: "Mark Attendance", icon: ClipboardCheck, roles: ["admin", "teacher", "cr"] },
     { href: "/timetable", label: "Timetable", icon: CalendarDays, roles: ["admin", "teacher", "cr"] },
+    { href: "/register", label: "Subject Register", icon: Table2, roles: ["admin", "teacher", "cr"] },
     { href: "/reports", label: "Reports", icon: FileBarChart2, roles: ["admin", "teacher", "cr"] },
     {
       href: "/alerts",

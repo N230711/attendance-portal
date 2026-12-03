@@ -47,6 +47,7 @@ export async function GET() {
       COALESCE(u.name, sub.faculty_name) as teacher_name,
       ts.day_of_week,
       ts.period_number,
+      ts.end_period,
       ts.start_time,
       ts.end_time,
       ts.room,
@@ -87,8 +88,8 @@ export async function GET() {
   const trendRows = await db.all<{ date: string; total: number; present: number }>(
     `SELECT
       s.date,
-      COUNT(ar.id) as total,
-      COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present
+      COALESCE(SUM(COALESCE(s.hours_count, 1)), 0) as total,
+      COALESCE(SUM(CASE WHEN ar.status = 'present' THEN COALESCE(s.hours_count, 1) ELSE 0 END), 0) as present
     FROM attendance_sessions s
     JOIN attendance_records ar ON ar.session_id = s.id
     ${trendWhere}
