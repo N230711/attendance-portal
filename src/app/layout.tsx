@@ -15,8 +15,11 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AttendTrack — Attendance Management System",
+  title: "Smart Attendance System — RGUKT Nuzvid",
   description: "Subject and period-wise academic attendance tracking with Admin-approved alerts.",
+  icons: {
+    icon: "/logo.jpg",
+  },
 };
 
 export default function RootLayout({

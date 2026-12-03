@@ -14,7 +14,6 @@ import {
   Users,
   Settings,
   LogOut,
-  GraduationCap,
   Menu,
   X,
   AlertTriangle,
@@ -187,11 +186,15 @@ export default function AppShell({ children }: AppShellProps) {
       >
         <div className="px-5 h-16 border-b border-slate-800/80 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-600/30">
-              <GraduationCap className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl overflow-hidden bg-[#eaedf2] border border-slate-700/60 shrink-0 shadow-sm">
+              <img
+                src="/logo.jpg"
+                alt="Smart Attendance System"
+                className="w-full h-full object-cover scale-150"
+              />
             </div>
             <div className="leading-tight">
-              <div className="font-bold text-white tracking-tight text-base">AttendTrack</div>
+              <div className="font-bold text-white tracking-tight text-sm">Smart Attendance</div>
               <div className="text-[11px] text-slate-400 truncate max-w-[130px]">{institutionName}</div>
             </div>
           </Link>

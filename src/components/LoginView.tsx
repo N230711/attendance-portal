@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { GraduationCap, Lock, Mail, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Lock, Mail, ArrowRight, Eye, EyeOff } from "lucide-react";
 
 interface LoginViewProps {
   onSuccess: () => void;
@@ -42,10 +42,14 @@ export default function LoginView({ onSuccess }: LoginViewProps) {
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-8 sm:p-10">
         {/* Brand */}
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/25 mb-4">
-            <GraduationCap className="w-6 h-6" />
+          <div className="w-28 h-28 rounded-2xl overflow-hidden border border-slate-200 bg-[#eaedf2] shadow-md mb-4">
+            <img
+              src="/logo.jpg"
+              alt="Smart Attendance System"
+              className="w-full h-full object-cover scale-125"
+            />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">AttendTrack</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Smart Attendance System</h1>
           <p className="text-sm text-slate-500 mt-1">
             Sign in with your institutional credentials
           </p>
