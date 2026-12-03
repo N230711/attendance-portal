@@ -121,34 +121,49 @@ function RegisterContent({ user }: { user: SessionUser }) {
     return m;
   }, [data]);
 
-  function getStudentTotals(studentId: number) {
-    if (!data) return { attended: 0, conducted: 0, pct: 100 };
+  function getStudentRegisterRow(studentId: number) {
+    if (!data) return { cells: [] as Array<number | null>, attended: 0, conducted: 0, pct: 100 };
     let attended = 0;
     let conducted = 0;
+    const cells: Array<number | null> = [];
+
     for (const s of data.sessions) {
       const status = recordMap.get(`${studentId}-${s.id}`);
-      if (!status) continue;
+      if (!status) {
+        cells.push(null);
+        continue;
+      }
       const hrs = Number(s.hours_count || 1);
       conducted += hrs;
-      if (status === "present") attended += hrs;
+      if (status === "present") {
+        attended += hrs;
+        cells.push(attended);
+      } else {
+        cells.push(0);
+      }
     }
     const pct = conducted > 0 ? Math.round((attended / conducted) * 1000) / 10 : 100;
-    return { attended, conducted, pct };
+    return { cells, attended, conducted, pct };
   }
 
   function exportRegisterCSV() {
     if (!data) return;
     const sessionHeaders = data.sessions.map((s) => `${s.date} (${formatColPeriod(s)})`);
-    const headers = ["ID Number", "Student Name", ...sessionHeaders, "Attended", "Conducted", "%"];
+    const headers = ["Roll No", "ID Number", "Student Name", ...sessionHeaders, "Attended", "Conducted", "%"];
     const lines = [
       headers.map((h) => `"${h}"`).join(","),
-      ...data.students.map((st) => {
-        const totals = getStudentTotals(st.id);
-        const cells = data.sessions.map((s) => {
-          const val = recordMap.get(`${st.id}-${s.id}`);
-          return val === "present" ? "P" : val === "absent" ? "A" : "-";
-        });
-        return [`"${st.roll_number}"`, `"${st.name}"`, ...cells, totals.attended, totals.conducted, `${totals.pct}%`].join(",");
+      ...data.students.map((st, idx) => {
+        const row = getStudentRegisterRow(st.id);
+        const cells = row.cells.map((v) => (v === null ? "-" : v));
+        return [
+          st.class_roll_number ?? idx + 1,
+          `"${st.roll_number}"`,
+          `"${st.name}"`,
+          ...cells,
+          row.attended,
+          row.conducted,
+          `${row.pct}%`,
+        ].join(",");
       }),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -162,19 +177,20 @@ function RegisterContent({ user }: { user: SessionUser }) {
 
   function exportRegisterExcel() {
     if (!data) return;
-    const rows = data.students.map((st) => {
-      const totals = getStudentTotals(st.id);
+    const rows = data.students.map((st, idx) => {
+      const rowInfo = getStudentRegisterRow(st.id);
       const row: Record<string, string | number> = {
+        "Roll No": st.class_roll_number ?? idx + 1,
         "ID Number": st.roll_number,
         "Student Name": st.name,
       };
-      for (const s of data.sessions) {
-        const val = recordMap.get(`${st.id}-${s.id}`);
-        row[`${s.date} ${formatColPeriod(s)}`] = val === "present" ? "P" : val === "absent" ? "A" : "-";
-      }
-      row["Attended"] = totals.attended;
-      row["Conducted"] = totals.conducted;
-      row["%"] = totals.pct;
+      data.sessions.forEach((s, sIdx) => {
+        const v = rowInfo.cells[sIdx];
+        row[`${s.date} ${formatColPeriod(s)}`] = v === null ? "-" : v;
+      });
+      row["Attended"] = rowInfo.attended;
+      row["Conducted"] = rowInfo.conducted;
+      row["%"] = rowInfo.pct;
       return row;
     });
     const wb = XLSX.utils.book_new();
@@ -339,7 +355,7 @@ function RegisterContent({ user }: { user: SessionUser }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {data.students.map((st, idx) => {
-                    const totals = getStudentTotals(st.id);
+                    const totals = getStudentRegisterRow(st.id);
                     const below = totals.conducted > 0 && totals.pct < data.threshold;
                     return (
                       <tr key={st.id} className="hover:bg-slate-50/70">
@@ -352,17 +368,17 @@ function RegisterContent({ user }: { user: SessionUser }) {
                         <td className="px-3 py-2.5 font-medium text-slate-900 border-r border-slate-200">
                           {st.name}
                         </td>
-                        {data.sessions.map((s) => {
-                          const val = recordMap.get(`${st.id}-${s.id}`);
+                        {data.sessions.map((s, sIdx) => {
+                          const cellVal = totals.cells[sIdx];
                           return (
-                            <td key={s.id} className="px-2 py-2 text-center border-r border-slate-100">
-                              {val === "present" ? (
-                                <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-                                  P
+                            <td key={s.id} className="px-2 py-2 text-center border-r border-slate-100 tabular-nums">
+                              {cellVal !== null && cellVal > 0 ? (
+                                <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-md bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                                  {cellVal}
                                 </span>
-                              ) : val === "absent" ? (
-                                <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-rose-50 text-rose-700 font-bold border border-rose-200">
-                                  A
+                              ) : cellVal === 0 ? (
+                                <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-md bg-rose-50 text-rose-700 font-bold border border-rose-200">
+                                  0
                                 </span>
                               ) : (
                                 <span className="text-slate-300">—</span>
