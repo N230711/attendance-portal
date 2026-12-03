@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
         COUNT(ar.id) as total_students,
         COALESCE(SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END), 0) as present_count,
         COALESCE(SUM(CASE WHEN ar.status = 'absent' THEN 1 ELSE 0 END), 0) as absent_count,
-        GROUP_CONCAT(CASE WHEN ar.status = 'absent' THEN st.roll_number END) as absent_roll_numbers
+        GROUP_CONCAT(CASE WHEN ar.status = 'absent' THEN COALESCE(CAST(st.class_roll_number AS TEXT), st.roll_number) END) as absent_roll_numbers
       FROM attendance_sessions s
       JOIN classes c ON c.id = s.class_id
       JOIN subjects sub ON sub.id = s.subject_id
@@ -285,12 +285,12 @@ export async function POST(req: NextRequest) {
       await db.batch(statements);
     }
 
-    const absentees = await db.all<{ student_id: number; roll_number: string; name: string }>(
-      `SELECT st.id as student_id, st.roll_number, st.name
+    const absentees = await db.all<{ student_id: number; roll_number: string; class_roll_number: number | null; name: string }>(
+      `SELECT st.id as student_id, st.roll_number, st.class_roll_number, st.name
        FROM attendance_records ar
        JOIN students st ON st.id = ar.student_id
        WHERE ar.session_id = ? AND ar.status = 'absent'
-       ORDER BY st.roll_number ASC`,
+       ORDER BY COALESCE(st.class_roll_number, 999999) ASC, st.roll_number ASC`,
       sessionId
     );
 

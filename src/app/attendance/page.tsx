@@ -227,17 +227,20 @@ function AttendanceWorkspace({ user, refreshAlerts }: { user: SessionUser; refre
 
         const activeCls = classes.find((c) => c.id === selectedClassId);
         const activeSub = classSubjects.find((s) => s.id === selectedSubjectId);
-        const absentIds = roster.filter((r) => r.status === "absent").map((r) => r.roll_number);
+        const absentRolls = roster
+          .map((r, idx) => ({ r, roll: String(r.class_roll_number ?? idx + 1) }))
+          .filter((item) => item.r.status === "absent")
+          .map((item) => item.roll);
 
         setSummaryModal({
           subjectLabel: activeSub ? `${activeSub.code} — ${activeSub.name}` : "Attendance Session",
           className: activeCls?.name || "",
           date,
           periodLabel: formatPeriodRange(period, hoursCount),
-          presentCount: roster.length - absentIds.length,
-          absentCount: absentIds.length,
+          presentCount: roster.length - absentRolls.length,
+          absentCount: absentRolls.length,
           totalCount: roster.length,
-          absentIds,
+          absentIds: absentRolls,
         });
         setCopiedIds(false);
 
@@ -638,7 +641,15 @@ function AttendanceWorkspace({ user, refreshAlerts }: { user: SessionUser; refre
               <tbody className="divide-y divide-slate-100">
                 {recentSessions.slice(0, 20).map((s) => {
                   const absentIds = s.absent_roll_numbers
-                    ? s.absent_roll_numbers.split(",").filter(Boolean).sort()
+                    ? s.absent_roll_numbers
+                        .split(",")
+                        .filter(Boolean)
+                        .sort((a, b) => {
+                          const na = Number(a);
+                          const nb = Number(b);
+                          if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+                          return a.localeCompare(b);
+                        })
                     : [];
                   return (
                     <tr key={s.id} className="hover:bg-slate-50/70">
@@ -786,7 +797,7 @@ function AttendanceWorkspace({ user, refreshAlerts }: { user: SessionUser; refre
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Absentees ID Numbers ({summaryModal.absentIds.length})
+                    Absentees Roll Numbers ({summaryModal.absentIds.length})
                   </span>
                   {summaryModal.absentIds.length > 0 && (
                     <button
@@ -795,7 +806,7 @@ function AttendanceWorkspace({ user, refreshAlerts }: { user: SessionUser; refre
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold cursor-pointer"
                     >
                       {copiedIds ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copiedIds ? "Copied!" : "Copy ID Numbers"}
+                      {copiedIds ? "Copied!" : "Copy Roll Numbers"}
                     </button>
                   )}
                 </div>
